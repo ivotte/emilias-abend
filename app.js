@@ -409,7 +409,7 @@ function abschluss(stumm = false) {
   wechsle("ende", { ansicht: "ende", titel, bild: "ende", ruhig: lob });
   setzeZahl("", "💤", "");
   pfadZeigen(plan.ende);
-  mondZeigen(Math.min(plan.phasen.at(-1).start, plan.ende - 60), plan.ende, plan.ende);
+  mondZeigen(0, 1200, 1200); // zum Schluss leuchtet ein ganzer Kranz
   if (stumm) return;
   klang(KLANG.lob);
   setTimeout(() => { if (gezeigt === "ende") sprich(lob); }, 900);
