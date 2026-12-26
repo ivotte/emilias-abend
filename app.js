@@ -43,7 +43,7 @@ function klang(toene, laut = 0.22) {
     o.connect(g).connect(audio.destination); o.start(t); o.stop(t + 0.75);
   });
 }
-const KLANG = { bald: [660, 880], jetzt: [523, 659, 784], lob: [784, 659, 523, 392] };
+const KLANG = { bald: [660, 880], jetzt: [523, 659, 784], zuSpaet: [784, 587], lob: [784, 659, 523, 392] };
 
 // Vorab erzeugte Ansagen (audio/, siehe scripts/ansagen.mjs): Text → AudioBuffer
 const aufnahmen = new Map();
@@ -110,7 +110,7 @@ window.speechSynthesis?.getVoices(); // stößt das Laden der Stimmen an
 function sage(ansage) {
   klang(KLANG[ansage.art]);
   setTimeout(() => { if (takt) sprich(ansage.text); }, KLANG[ansage.art].length * 170 + 350);
-  blase(ansage.text, true);
+  blase(ansage.text, true, ansage.art === "zuSpaet" ? 5000 : 9000); // danach sind die Aufgaben wieder zu sehen
 }
 
 /* ---------- Bildschirm wach halten ---------- */
@@ -151,14 +151,14 @@ function himmel(x) {
   document.querySelector("meta[name=theme-color]").content = s.getPropertyValue("--himmel-oben");
 }
 
-function blase(text, laut = false) {
+function blase(text, laut = false, dauer = 9000) {
   clearTimeout(blaseTimer);
   $("blase").textContent = text;
   $("blase").classList.toggle("laut", laut);
   const hatSchritte = $("schritte").childElementCount > 0;
   $("blase").hidden = !text || (hatSchritte && !laut);
   $("schritte").hidden = !$("blase").hidden;
-  if (laut && takt) blaseTimer = setTimeout(() => blase($("blase").dataset.ruhig), 9000);
+  if (laut && takt) blaseTimer = setTimeout(() => blase($("blase").dataset.ruhig), dauer);
 }
 
 function schritteBauen(liste) {
@@ -186,15 +186,22 @@ function pruefeSchritte() {
   const { index } = zustand(plan, jetzt());
   const alle = () => [...$("schritte").querySelectorAll("button")].every((b) => b.getAttribute("aria-pressed") === "true");
   if (!alle() || index + 1 >= plan.phasen.length) return;
+  const t = jetzt(); // es zählt der Moment des letzten Häkchens
   schrittTimer = setTimeout(() => {
-    const t = jetzt();
-    if (!takt || zustand(plan, t).index !== index || !alle()) return;
+    if (!takt || zustand(plan, jetzt()).index !== index || !alle()) return;
+    const { lob, ende } = plan.phasen[index];
+    const rechtzeitig = t < ende;
     plan = zieheVor(plan, index, t);
     merkeLauf({ ...lauf, vorgezogen: [...lauf.vorgezogen, [index, t]] });
+    if (zustand(plan, jetzt()).vorbei) { abschluss(); return; } // so spät, dass keine Zeit mehr bleibt
     pfadBauen();
     schweig();
     tick();
-    sage({ art: "jetzt", text: plan.phasen[index + 1].ansageJetzt });
+    if (lob && rechtzeitig) {
+      sage({ art: "lob", text: lob });
+      hopp();
+      sternenregen();
+    } else sage({ art: "jetzt", text: plan.phasen[index + 1].ansageJetzt });
   }, 1200);
 }
 
@@ -213,11 +220,11 @@ function pfadBauen() {
   });
   $("pfad").replaceChildren(...teile, halt(plan.schluss.symbol ?? "🏁", plan.ende));
 }
-function pfadZeigen(t) {
+function pfadZeigen(t, index = plan.phasen.length) {
   const halte = $("pfad").querySelectorAll(".halt");
-  [...plan.phasen.map((p) => p.start), plan.ende].forEach((z, i) => halte[i].classList.toggle("da", t >= z));
+  [...plan.phasen.map((p) => p.start), plan.ende].forEach((z, i) => halte[i].classList.toggle("da", i <= index && t >= z));
   $("pfad").querySelectorAll(".weg").forEach((weg, i) => {
-    const p = plan.phasen[i], anteil = (t - p.start) / (p.ende - p.start);
+    const p = plan.phasen[i], anteil = i > index ? 0 : (t - p.start) / (p.ende - p.start);
     [...weg.children].forEach((s, k) => s.classList.toggle("an", anteil >= (k + 1) / (PFOTEN + 1)));
   });
 }
@@ -272,7 +279,7 @@ function zeichne(t) {
   const p = plan.phasen[index];
   $("uhr").textContent = `${formatZeit(t)} Uhr`;
   $("probe").hidden = !simulation;
-  pfadZeigen(t);
+  pfadZeigen(t, index);
   himmel(Math.min(1, Math.max(0, (t - plan.start) / (plan.ende - plan.start))));
   wechsle(`phase${index}`, { ansicht: "lauf", titel: p.titel, bild: p.bild, schritte: p.schritte, ruhig: p.spruch ?? p.ansageJetzt });
   $("fertig").hidden = index !== plan.phasen.length - 1;
@@ -297,6 +304,7 @@ function sternenregen() {
 function tick() {
   const t = jetzt();
   if (t >= plan.ende + plan.schluss.maxUeberzug) { vergissLauf(); startseite(); return; } // vergessen auszuschalten
+  if (zustand(plan, t).vorbei) { abschluss(t - plan.ende > 60); return; } // Handy war länger gesperrt: niemanden wecken
   zeichne(t);
   faelligeAnsagen(plan, zuletzt, t).forEach((a, i) => setTimeout(() => { if (takt) sage(a); }, i * 1500));
   zuletzt = t;
@@ -333,15 +341,19 @@ function offenerLauf(t) {
 
 let laufTag = "";     // Tag, an dem die gezeigte Routine gestartet wurde
 
+const planFuer = ({ start, vorgezogen }, basis) =>
+  vorgezogen.reduce((p, [index, zeit]) => zieheVor(p, index, zeit), planAb(basis, start));
+
 function starten(basis = grundplan) {
   tonBereit();
   const t = jetzt();
-  const begonnen = offenerLauf(t);
+  let begonnen = offenerLauf(t);
+  if (begonnen && zustand(planFuer(begonnen, basis), t).vorbei) begonnen = null;
   const erlaubt = startErlaubt(basis, t);
   if (begonnen === null && erlaubt !== "ja") { nichtJetzt(erlaubt); return; }
   merkeLauf(begonnen ?? { start: t, vorgezogen: [] });
   laufTag = heute();
-  plan = lauf.vorgezogen.reduce((p, [index, zeit]) => zieheVor(p, index, zeit), planAb(basis, lauf.start));
+  plan = planFuer(lauf, basis);
   mitAufnahmen = sprechtexte(plan).every((text) => aufnahmen.has(text));
   pfadBauen();
   zuletzt = t;
@@ -383,20 +395,22 @@ function simuliereEchtzeit() {
   starten(verschiebe(grundplan, Math.floor(t / 60) * 60));
 }
 
-/** „Fertig!“ in der letzten Phase: Lob, wenn es rechtzeitig war, sonst kommentarlos zurück. */
-function fertig() {
+/** Gute Nacht: wenn die Zeit um ist oder schon vorher mit „Fertig!“. */
+function abschluss(stumm = false) {
   if (!takt) return;
-  const rechtzeitig = jetzt() < plan.ende;
   vergissLauf();
-  if (!rechtzeitig) { startseite(); return; }
   anhalten();
   schweig();
   $("fertig").hidden = true;
+  document.body.classList.remove("ueberzogen");
+  himmel(1);
+  $("uhr").textContent = `${formatZeit(jetzt())} Uhr`;
   const { titel = "Geschafft!", lob } = plan.schluss;
   wechsle("ende", { ansicht: "ende", titel, bild: "ende", ruhig: lob });
   setzeZahl("", "💤", "");
   pfadZeigen(plan.ende);
-  mondZeigen(plan.phasen.at(-1).start, plan.ende, plan.ende);
+  mondZeigen(Math.min(plan.phasen.at(-1).start, plan.ende - 60), plan.ende, plan.ende);
+  if (stumm) return;
   klang(KLANG.lob);
   setTimeout(() => { if (gezeigt === "ende") sprich(lob); }, 900);
   hopp();
@@ -427,7 +441,7 @@ function testUhr() {
 
 $("start").onclick = () => starten();
 $("stopp").onclick = startseite;
-$("fertig").onclick = fertig;
+$("fertig").onclick = () => abschluss();
 $("fuchs").onclick = () => { hopp(); klang([880, 1175, 988], 0.12); };
 setInterval(() => { if (!takt && gezeigt === "start") $("uhr").textContent = `${formatZeit(jetzt())} Uhr`; }, 1000);
 

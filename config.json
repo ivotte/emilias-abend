@@ -19,6 +19,9 @@
       "bild": "zaehne",
       "ansageBald": "Noch {minuten} Minuten, dann machst du dich fertig zum Schlafengehen.",
       "ansageJetzt": "Jetzt fertig machen zum Schlafengehen!",
+      "wartetAufSchritte": true,
+      "lob": "Super, {name}! Jetzt ist noch viel Zeit zum Vorlesen!",
+      "ansageZuSpaet": "Beeil dich, {name}! Jetzt wäre schon Vorlesezeit!",
       "schritte": [
         { "symbol": "👚", "text": "Schlafanzug anziehen" },
         { "symbol": "🪥", "text": "Zähne putzen" },
@@ -40,7 +43,7 @@
     "zeit": "20:35",
     "symbol": "🌙",
     "titel": "Gute Nacht!",
-    "lob": "Super {name}! Schlaf gut und träum was Schönes!",
+    "lob": "Schlaf gut, {name}!",
     "maxUeberzugMinuten": 60
   }
 }

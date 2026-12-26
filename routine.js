@@ -43,12 +43,17 @@ export function erstellePlan(config) {
       schritte: p.schritte ?? [],
       ansageJetzt: fuelle(p.ansageJetzt ?? `Jetzt: ${p.titel}`, werte),
       ansageBald: fuelle(p.ansageBald ?? `Noch {minuten} Minuten bis: ${p.titel}`, werte),
+      lob: p.lob && fuelle(p.lob, werte),
+      wartet: Boolean(p.wartetAufSchritte && p.schritte?.length), // endet erst, wenn alles abgehakt ist
     };
   });
 
   // Zum Start gibt es nur den Gruß, alle weiteren Phasen werden nach der Uhr angesagt.
   const ansagen = [];
   phasen.forEach((p, phase) => {
+    if (p.wartet && p.ansageZuSpaet) {
+      ansagen.push({ zeit: p.ende, art: "zuSpaet", phase, text: fuelle(p.ansageZuSpaet, werte) });
+    }
     if (phase === 0) return;
     ansagen.push({ zeit: p.start, art: "jetzt", phase, text: p.ansageJetzt });
     if (vorwarnung > 0) {
@@ -78,7 +83,7 @@ export function erstellePlan(config) {
 
 /** Alle Texte, die gesprochen werden (für scripts/ansagen.mjs). */
 export function sprechtexte(plan) {
-  return [...new Set([plan.gruss, ...plan.ansagen.map((a) => a.text), plan.schluss.lob])];
+  return [...new Set([plan.gruss, ...plan.ansagen.map((a) => a.text), ...plan.phasen.flatMap((p) => p.lob ?? []), plan.schluss.lob])];
 }
 
 /** Darf man jetzt starten? "zuFrueh" | "ja" | "zuSpaet" (die Minute von „bis“ zählt noch mit) */
@@ -87,9 +92,16 @@ export function startErlaubt(plan, jetzt) {
   return jetzt < plan.fenster.bis + 60 ? "ja" : "zuSpaet";
 }
 
-/** Der Plan für einen konkreten Morgen: Wer früher startet, hat eine längere erste Phase. */
+/**
+ * Der Plan für einen konkreten Abend: Wer früher startet, hat eine längere erste Phase.
+ * Phasen, die beim Start schon vorbei waren, werden nicht nachgeholt.
+ */
 export function planAb(plan, startZeit) {
-  if (startZeit >= plan.start) return plan;
+  if (startZeit >= plan.start) {
+    const verpasst = (p) => p.wartet && p.ende <= startZeit;
+    if (!plan.phasen.some(verpasst)) return plan;
+    return { ...plan, phasen: plan.phasen.map((p) => (verpasst(p) ? { ...p, wartet: false } : p)) };
+  }
   const [erste, ...rest] = plan.phasen;
   return { ...plan, start: startZeit, phasen: [{ ...erste, start: startZeit }, ...rest] };
 }
@@ -108,20 +120,25 @@ export function verschiebe(plan, startZeit) {
 }
 
 /**
- * Phase „index“ ist schon fertig: Die nächste beginnt sofort und dauert dafür länger.
+ * Phase „index“ ist fertig: Die nächste beginnt sofort und dauert dafür länger (oder kürzer, wenn es spät geworden ist).
  * Ihre eigenen Ansagen nach der Uhr entfallen, alle späteren bleiben.
  */
 export function zieheVor(plan, index, jetzt) {
   if (index + 1 >= plan.phasen.length) return plan;
   const phasen = plan.phasen.map((p, i) =>
-    i === index ? { ...p, ende: jetzt } : i === index + 1 ? { ...p, start: jetzt } : p);
-  return { ...plan, phasen, ansagen: plan.ansagen.filter((a) => a.phase !== index + 1) };
+    i === index ? { ...p, ende: jetzt, wartet: false } : i === index + 1 ? { ...p, start: jetzt } : p);
+  return { ...plan, phasen, ansagen: plan.ansagen.filter((a) => a.phase !== index + 1 && !(a.phase === index && a.art === "zuSpaet")) };
 }
 
-/** Aktuelle Phase; nach dem Ende bleibt es die letzte, mit den überzogenen Sekunden. */
+/**
+ * Aktuelle Phase. Sind in einer wartenden Phase noch Aufgaben offen, bleibt sie über ihr Ende
+ * hinaus aktiv, mit den überzogenen Sekunden. Nach der letzten Phase ist der Ablauf „vorbei“.
+ */
 export function zustand(plan, jetzt) {
-  if (jetzt >= plan.ende) return { index: plan.phasen.length - 1, ueberzogen: jetzt - plan.ende };
-  return { index: plan.phasen.findIndex((p) => jetzt < p.ende), ueberzogen: null };
+  const index = plan.phasen.findIndex((p) => jetzt < p.ende || p.wartet);
+  if (index < 0) return { index: plan.phasen.length - 1, ueberzogen: null, vorbei: true };
+  const { ende } = plan.phasen[index];
+  return { index, ueberzogen: jetzt >= ende ? jetzt - ende : null, vorbei: false };
 }
 
 /** Überzogene Zeit als Minuten:Sekunden, z. B. "2:05" */
@@ -134,10 +151,12 @@ export function formatDauer(sek) {
  * gesperrt, werden veraltete Ansagen verschluckt, die aktuelle Phase aber nachgeholt.
  */
 export function faelligeAnsagen(plan, zuletzt, jetzt) {
-  const { index, ueberzogen } = zustand(plan, jetzt);
+  const { index, ueberzogen, vorbei } = zustand(plan, jetzt);
+  if (vorbei) return [];
   return plan.ansagen.filter((a) => {
     if (a.zeit <= zuletzt || a.zeit > jetzt) return false;
     if (a.art === "jetzt") return a.phase === index && ueberzogen === null;
+    if (a.art === "zuSpaet") return a.phase === index;
     return jetzt - a.zeit <= 45;
   });
 }

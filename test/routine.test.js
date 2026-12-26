@@ -34,12 +34,12 @@ test("ein ganzer Morgen im Sekundentakt löst jede Ansage genau einmal aus", () 
   ]);
 });
 
-test("Phasengrenzen und Überziehen", () => {
+test("Phasengrenzen und Ende", () => {
   assert.equal(zustand(plan, z("07:00")).index, 0);
   assert.equal(zustand(plan, z("07:25")).index, 1);
-  assert.deepEqual(zustand(plan, z("07:39:59")), { index: 2, ueberzogen: null });
-  assert.deepEqual(zustand(plan, z("07:40")), { index: 2, ueberzogen: 0 });
-  assert.equal(formatDauer(zustand(plan, z("07:42:05")).ueberzogen), "2:05");
+  assert.deepEqual(zustand(plan, z("07:39:59")), { index: 2, ueberzogen: null, vorbei: false });
+  assert.equal(zustand(plan, z("07:40")).vorbei, true);
+  assert.equal(formatDauer(125), "2:05");
 });
 
 test("starten geht von 6:00 bis einschließlich 7:30", () => {
@@ -105,4 +105,41 @@ test("der Abend: ab 19:00 zählt die Restzeit der ersten Phase", () => {
   assert.deepEqual([zustand(p, z("19:20")).index, p.phasen[0].start, p.phasen[0].ende], [0, z("19:00"), z("20:00")]);
   assert.deepEqual([...abend.phasen.map((x) => x.start), abend.ende].map(formatZeit), ["19:00", "20:00", "20:20", "20:35"]);
   assert.equal(abend.phasen[1].schritte.length, 4);
+});
+
+const abend = erstellePlan(config);
+const ansagenVon = (p, von, bis) => {
+  const log = [];
+  for (let t = z(von); t < z(bis); t++) for (const a of faelligeAnsagen(p, t, t + 1)) log.push([formatZeit(t + 1), a.art, a.phase]);
+  return log;
+};
+
+test("offene Aufgaben: die Phase läuft weiter, mit Ermahnung und Verspätung", () => {
+  assert.deepEqual(ansagenVon(abend, "19:00", "21:00"), [["19:55", "bald", 1], ["20:00", "jetzt", 1], ["20:15", "bald", 2], ["20:20", "zuSpaet", 1]]);
+  assert.deepEqual(zustand(abend, z("20:23:10")), { index: 1, ueberzogen: 190, vorbei: false });
+  assert.deepEqual(zustand(abend, z("20:50")), { index: 1, ueberzogen: 1800, vorbei: false });
+});
+
+test("Aufgaben erledigt: rechtzeitig, zu spät und nach dem Ende", () => {
+  const frueh = zieheVor(abend, 1, z("20:10"));
+  assert.deepEqual(ansagenVon(frueh, "20:10", "20:40"), []);
+  assert.equal(zustand(frueh, z("20:10")).index, 2);
+  const spaet = zieheVor(abend, 1, z("20:26"));
+  assert.deepEqual(zustand(spaet, z("20:26")), { index: 2, ueberzogen: null, vorbei: false });
+  assert.equal(zustand(spaet, z("20:35")).vorbei, true);
+  assert.equal(zustand(zieheVor(abend, 1, z("20:40")), z("20:40")).vorbei, true);
+});
+
+test("Start erst zur Vorlesezeit holt die verpasste Phase nicht nach", () => {
+  assert.equal(zustand(planAb(abend, z("20:22")), z("20:22")).index, 2);
+  assert.equal(zustand(planAb(abend, z("20:05")), z("20:22")).index, 1);
+});
+
+test("die Texte des Abends", () => {
+  assert.deepEqual(sprechtexte(abend), [
+    "Guten Abend, Emilia!",
+    "Noch 5 Minuten, dann machst du dich fertig zum Schlafengehen.", "Jetzt fertig machen zum Schlafengehen!",
+    "Noch 5 Minuten bis zur Vorlesezeit.", "Beeil dich, Emilia! Jetzt wäre schon Vorlesezeit!", "Jetzt ist Vorlesezeit!",
+    "Super, Emilia! Jetzt ist noch viel Zeit zum Vorlesen!", "Schlaf gut, Emilia!",
+  ]);
 });

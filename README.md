@@ -12,9 +12,14 @@ Eine kleine Web-App (PWA), die ein Kind durch den Abend bis zum Schlafengehen be
 | 20:00–20:20 | Fertig machen zum Schlafengehen (Schlafanzug anziehen, Zähne putzen, Trinken, Toilette) |
 | 20:20–20:35 | Vorlesezeit |
 
-Fünf Minuten vor jeder weiteren Phase und zu ihrem Beginn gibt es eine Ansage. Sind alle Aufgaben abgehakt, beginnt sofort die Vorlesezeit.
+Fünf Minuten vor jeder weiteren Phase und zu ihrem Beginn gibt es eine Ansage.
 
-Starten kann man von 19:00 bis 20:25 Uhr, und zwar immer in der gerade laufenden Phase mit der verbleibenden Restzeit. In der letzten Phase beendet der Knopf **Fertig!** den Abend: vor 20:35 Uhr mit Lob, danach ohne Kommentar. Ab 20:35 Uhr zählt die App hoch, wie lange die Zeit schon überschritten ist.
+Beim Fertigmachen kommt es auf die Häkchen an:
+
+- **Alles vor 20:20 Uhr abgehakt:** Es gibt ein Lob, und die Vorlesezeit beginnt sofort.
+- **Um 20:20 Uhr noch etwas offen:** Es kommt eine Ermahnung. Die Phase läuft weiter und zeigt die Verspätung an, bis alles abgehakt ist. Die Vorlesezeit wird entsprechend kürzer.
+
+Starten kann man von 19:00 bis 20:25 Uhr, und zwar immer in der gerade laufenden Phase mit der verbleibenden Restzeit. Die Vorlesezeit endet um 20:35 Uhr oder schon vorher mit dem Knopf **Fertig!**, beides mit „Schlaf gut“.
 
 ## Auf dem Handy installieren
 
@@ -39,10 +44,13 @@ Alles steht in [`config.json`](config.json). Jede Phase dauert bis zum Beginn de
 | `phasen[].bild` | Was der Fuchs macht: `spielen`, `zaehne`, `vorlesen` oder weglassen |
 | `phasen[].ansageBald`, `ansageJetzt` | Gesprochene Texte; `{minuten}` und `{name}` werden ersetzt |
 | `phasen[].schritte` | Optional: Aufgaben zum Abhaken. Sind alle erledigt, beginnt sofort die nächste Phase |
+| `phasen[].wartetAufSchritte` | Optional: `true` = die Phase endet erst, wenn alles abgehakt ist |
+| `phasen[].lob` | Optional: Lob, wenn alles vor dem Ende der Phase abgehakt ist (statt `ansageJetzt` der nächsten) |
+| `phasen[].ansageZuSpaet` | Optional: Ermahnung, wenn eine wartende Phase überzogen wird |
 | `phasen[].spruch` | Optional: Text in der Sprechblase |
-| `ende.zeit` | Bis wann alles fertig sein soll |
-| `ende.titel`, `symbol`, `lob` | Überschrift, Emoji und gesprochenes Lob |
-| `ende.maxUeberzugMinuten` | Danach schaltet sich die Routine selbst ab, falls niemand „Fertig!“ drückt |
+| `ende.zeit` | Wann der Abend endet |
+| `ende.titel`, `symbol`, `lob` | Überschrift, Emoji und gesprochener Gruß zum Schluss |
+| `ende.maxUeberzugMinuten` | Danach schaltet sich die Routine selbst ab, falls die Aufgaben nie abgehakt werden |
 
 ### Stimme
 
