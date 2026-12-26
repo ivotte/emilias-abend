@@ -1,0 +1,46 @@
+{
+  "name": "Emilia",
+  "stimme": { "id": "N6qqKFFNwjlxdW6BXD71", "modell": "eleven_v4" },
+  "vorwarnungMinuten": 5,
+  "gruss": "Guten Abend, {name}!",
+  "startfenster": { "von": "19:00", "bis": "20:25" },
+  "phasen": [
+    {
+      "start": "19:00",
+      "titel": "Freizeit",
+      "symbol": "🎲",
+      "bild": "spielen",
+      "spruch": "Viel Spaß!"
+    },
+    {
+      "start": "20:00",
+      "titel": "Fertig machen zum Schlafengehen",
+      "symbol": "🪥",
+      "bild": "zaehne",
+      "ansageBald": "Noch {minuten} Minuten, dann machst du dich fertig zum Schlafengehen.",
+      "ansageJetzt": "Jetzt fertig machen zum Schlafengehen!",
+      "schritte": [
+        { "symbol": "👚", "text": "Schlafanzug anziehen" },
+        { "symbol": "🪥", "text": "Zähne putzen" },
+        { "symbol": "🥛", "text": "Trinken" },
+        { "symbol": "🚽", "text": "Toilette" }
+      ]
+    },
+    {
+      "start": "20:20",
+      "titel": "Vorlesezeit",
+      "symbol": "📖",
+      "bild": "vorlesen",
+      "ansageBald": "Noch {minuten} Minuten bis zur Vorlesezeit.",
+      "ansageJetzt": "Jetzt ist Vorlesezeit!",
+      "spruch": "Welche Geschichte lesen wir heute?"
+    }
+  ],
+  "ende": {
+    "zeit": "20:35",
+    "symbol": "🌙",
+    "titel": "Gute Nacht!",
+    "lob": "Super {name}! Schlaf gut und träum was Schönes!",
+    "maxUeberzugMinuten": 60
+  }
+}
