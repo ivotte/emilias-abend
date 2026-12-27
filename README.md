@@ -19,7 +19,11 @@ Beim Fertigmachen kommt es auf die Häkchen an:
 - **Alles vor 20:20 Uhr abgehakt:** Es gibt ein Lob, und die Vorlesezeit beginnt sofort.
 - **Um 20:20 Uhr noch etwas offen:** Es kommt eine Ermahnung. Die Phase läuft weiter und zeigt die Verspätung an, bis alles abgehakt ist. Die Vorlesezeit wird entsprechend kürzer.
 
-Starten kann man von 19:00 bis 20:25 Uhr, und zwar immer in der gerade laufenden Phase mit der verbleibenden Restzeit. Die Vorlesezeit endet um 20:35 Uhr oder schon vorher mit dem Knopf **Fertig!**, beides mit „Schlaf gut“.
+## Schlafenszeit einstellen
+
+Nach **Start** erscheint ein Drehrad mit der zuletzt verwendeten Schlafenszeit in der Mitte. Eine Umdrehung ist eine Stunde, eingestellt wird in 5-Minuten-Schritten bis 22:30 Uhr. **Los!** startet den Abend. Vorlesezeit und Fertigmachen bleiben gleich lang und rücken mit, die Freizeit wird länger oder kürzer. Die Uhrzeiten oben gelten für 20:35 Uhr.
+
+Starten kann man ab 19:00 Uhr bis 10 Minuten vor der Schlafenszeit, und zwar immer in der gerade laufenden Phase mit der verbleibenden Restzeit. Die Vorlesezeit endet zur Schlafenszeit oder schon vorher mit dem Knopf **Fertig!**, beides mit „Schlaf gut“.
 
 ## Auf dem Handy installieren
 
@@ -37,7 +41,7 @@ Alles steht in [`config.json`](config.json). Jede Phase dauert bis zum Beginn de
 | `name` | Name des Kindes (für Titel und Ansagen) |
 | `stimme.id`, `modell` | Stimme und Modell bei ElevenLabs |
 | `vorwarnungMinuten` | Wie lange vorher „Noch … Minuten“ kommt (0 = nie) |
-| `startfenster.von`, `bis` | Wann der Start-Knopf funktioniert |
+| `startfenster.von`, `bis` | Wann der Start-Knopf funktioniert. Wird das Ende verstellt, verschiebt sich `bis` mit |
 | `gruss` | Erste Ansage nach dem Start |
 | `phasen[].start` | Beginn, z. B. `"20:00"` |
 | `phasen[].titel`, `symbol` | Überschrift und Emoji |
@@ -48,7 +52,8 @@ Alles steht in [`config.json`](config.json). Jede Phase dauert bis zum Beginn de
 | `phasen[].lob` | Optional: Lob, wenn alles vor dem Ende der Phase abgehakt ist (statt `ansageJetzt` der nächsten) |
 | `phasen[].ansageZuSpaet` | Optional: Ermahnung, wenn eine wartende Phase überzogen wird |
 | `phasen[].spruch` | Optional: Text in der Sprechblase |
-| `ende.zeit` | Wann der Abend endet |
+| `ende.zeit` | Wann der Abend endet (Vorauswahl beim ersten Mal, danach gilt die zuletzt verwendete Zeit) |
+| `ende.spaetestens` | Bis wohin sich das Ende am Drehrad einstellen lässt |
 | `ende.titel`, `symbol`, `lob` | Überschrift, Emoji und gesprochener Gruß zum Schluss |
 | `ende.maxUeberzugMinuten` | Danach schaltet sich die Routine selbst ab, falls die Aufgaben nie abgehakt werden |
 

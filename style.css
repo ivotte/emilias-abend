@@ -98,6 +98,16 @@ h1.lang { font-size: clamp(1.500rem, 7vw, 2.200rem); }
 #pfad svg.an { fill: var(--gold); }
 
 body[data-ansicht="start"] :is(#stopp, #mond, .zahl), body:not([data-ansicht="start"]) #start { display: none; }
+body:not([data-ansicht="wahl"]) :is(#rad, .rad, #los), body[data-ansicht="wahl"] #sterne { display: none; }
+#rad { width: min(100cqw, 100cqh); height: min(100cqw, 100cqh); overflow: visible; z-index: 1; touch-action: none; cursor: grab; border-radius: 50%; }
+#rad:active { cursor: grabbing; }
+#rad:focus { outline: none; }
+#rad:focus-visible #griff circle { stroke: #fff; stroke-width: 4; }
+.spur { fill: none; stroke: #ffffff2e; stroke-width: 36; }
+#marken { fill: #ffffff8c; }
+#griff circle { fill: var(--gold); filter: drop-shadow(0 3px 5px #0007); }
+#griff use { fill: #fff; }
+body[data-ansicht="wahl"] .zahl b { font-size: calc(var(--s) * .19); }
 body[data-ansicht="ende"] .zahl b { font-size: calc(var(--s) * .3); }
 
 #sternenregen { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
@@ -112,6 +122,8 @@ body[data-ansicht="ende"] .zahl b { font-size: calc(var(--s) * .3); }
   .mond { grid-row: 2 / 4; } .buehne { min-height: 0; } #blase { font-size: 1rem; padding: 10px 12px; } .simulation { font-size: .9rem; } #fuchs svg { max-height: 44vh; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } #sternenregen { display: none; } }
-#fertig { width: 100%; min-height: 60px; margin-top: 12px; border-radius: 20px; font-size: 1.600rem; font-weight: 900; background: #fff; color: #24683f; box-shadow: 0 5px 0 #a9d3b8; }
+#fertig, #los { width: 100%; min-height: 60px; margin-top: 12px; border-radius: 20px; font-size: 1.600rem; font-weight: 900; background: #fff; color: #24683f; box-shadow: 0 5px 0 #a9d3b8; }
+#los { background: var(--gold); color: var(--tinte); box-shadow: 0 5px 0 #cfae6a; }
+#los:active { transform: translateY(4px); box-shadow: 0 1px 0 #cfae6a; }
 #fertig:active { transform: translateY(4px); box-shadow: 0 1px 0 #a9d3b8; }
 body.ueberzogen .scheibe { fill: #ffbfae; }

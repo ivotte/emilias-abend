@@ -41,6 +41,7 @@
   ],
   "ende": {
     "zeit": "20:35",
+    "spaetestens": "22:30",
     "symbol": "🌙",
     "titel": "Gute Nacht!",
     "lob": "Schlaf gut, {name}!",

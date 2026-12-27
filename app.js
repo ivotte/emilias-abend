@@ -1,4 +1,4 @@
-import { erstellePlan, faelligeAnsagen, formatDauer, formatZeit, parseZeit, planAb, sprechtexte, startErlaubt, verschiebe, zieheVor, zustand } from "./routine.js";
+import { erstellePlan, faelligeAnsagen, formatDauer, formatZeit, fruehestesEnde, mitEnde, parseZeit, planAb, SCHRITT, sprechtexte, startErlaubt, verschiebe, zieheVor, zustand } from "./routine.js";
 
 const $ = (id) => document.getElementById(id);
 const fuchs = document.querySelector("#fuchs svg");
@@ -320,7 +320,7 @@ const SPEICHER = "abend-lauf";
 // Merkt sich den heutigen Start: Lädt das Handy die App nach Ende des Startfensters
 // neu oder wird versehentlich ✕ gedrückt, kann man trotzdem weitermachen.
 const heute = () => new Date().toDateString();
-let lauf;             // { start, vorgezogen: [[Phase, Uhrzeit], …] }
+let lauf;             // { start, ende, vorgezogen: [[Phase, Uhrzeit], …] }
 function merkeLauf(neu) {
   lauf = neu;
   if (simulation) return;
@@ -334,24 +334,129 @@ function offenerLauf(t) {
   if (simulation) return null;
   try {
     const alt = JSON.parse(localStorage.getItem(SPEICHER));
-    if (alt?.tag !== heute() || alt.start > t || t >= grundplan.ende + grundplan.schluss.maxUeberzug) return null;
-    return { start: alt.start, vorgezogen: alt.vorgezogen ?? [] };
+    const ende = alt?.ende ?? grundplan.ende;
+    if (alt?.tag !== heute() || alt.start > t || t >= ende + grundplan.schluss.maxUeberzug) return null;
+    return { start: alt.start, ende, vorgezogen: alt.vorgezogen ?? [] };
   } catch { return null; }
 }
 
 let laufTag = "";     // Tag, an dem die gezeigte Routine gestartet wurde
 
-const planFuer = ({ start, vorgezogen }, basis) =>
-  vorgezogen.reduce((p, [index, zeit]) => zieheVor(p, index, zeit), planAb(basis, start));
+const planFuer = ({ start, ende, vorgezogen }, basis) =>
+  vorgezogen.reduce((p, [index, zeit]) => zieheVor(p, index, zeit), planAb(mitEnde(basis, ende), start));
 
-function starten(basis = grundplan) {
+/* ---------- Drehrad: Wann ist Schlafenszeit? ---------- */
+
+const SPEICHER_ENDE = "abend-ende"; // zuletzt verwendetes Ende
+function letztesEnde() {
+  try {
+    const e = Number(localStorage.getItem(SPEICHER_ENDE));
+    if (e > grundplan.start && e <= grundplan.spaetestens) return e;
+  } catch { /* privater Modus */ }
+  return grundplan.ende;
+}
+
+let wahl = null;      // { art: "echt" | "kurz" | "echtzeit", basis, wert } solange das Rad zu sehen ist
+/** Der noch nicht beendete Abend von heute, falls es einen gibt. */
+function weiter(t) {
+  const alt = wahl.art === "echt" ? offenerLauf(t) : null;
+  return alt && !zustand(planFuer(alt, wahl.basis), t).vorbei ? alt : null;
+}
+const startUhrzeit = () => (wahl.art === "kurz" ? grundplan.start : jetzt());
+function grenzen() {
+  const t = startUhrzeit(), von = fruehestesEnde(wahl.basis, t);
+  return { von: Math.min(von, weiter(t)?.ende ?? von), bis: wahl.basis.spaetestens };
+}
+const eingestellt = () => {
+  const { von, bis } = grenzen();
+  return Math.min(bis, Math.max(von, Math.round(wahl.wert / SCHRITT) * SCHRITT));
+};
+
+function waehleEnde(art = "echt", basis = grundplan) {
   tonBereit();
+  wahl = { art, basis, wert: art === "echtzeit" ? basis.ende : letztesEnde() };
+  const t = startUhrzeit(), begonnen = weiter(t);
+  if (begonnen) wahl.wert = begonnen.ende;
+  else {
+    const erlaubt = startErlaubt(basis, t);
+    if (erlaubt !== "ja") { wahl = null; nichtJetzt(erlaubt); return; }
+  }
+  wahl.wert = eingestellt();
+  wechsle("wahl", { ansicht: "wahl", titel: "Wann ist Schlafenszeit?", ruhig: "Dreh den Stern im Kreis!" });
+  $("probe").hidden = art === "echt";
+  radZeigen(true);
+}
+
+let gezeigtesEnde = 0;
+function radZeigen(neu = false) {
+  const ende = eingestellt();
+  $("griff").setAttribute("transform", `rotate(${((wahl.wert % 3600) / 3600) * 360})`);
+  if (!neu && ende === gezeigtesEnde) return;
+  if (!neu) klang([1047], 0.05);
+  gezeigtesEnde = ende;
+  setzeZahl("bis", formatZeit(ende), "Uhr");
+  const rad = $("rad"), { von, bis } = grenzen();
+  rad.setAttribute("aria-valuemin", von / 60);
+  rad.setAttribute("aria-valuemax", bis / 60);
+  rad.setAttribute("aria-valuenow", ende / 60);
+  rad.setAttribute("aria-valuetext", `${formatZeit(ende)} Uhr`);
+  plan = mitEnde(wahl.basis, ende);
+  pfadBauen();
+  pfadZeigen(-1);
+}
+function dreheUm(sekunden) {
+  const { von, bis } = grenzen();
+  wahl.wert = Math.min(bis, Math.max(von, wahl.wert + sekunden));
+  radZeigen();
+}
+
+$("marken").innerHTML = Array.from({ length: 12 }, (_, i) => `<circle cy="-131" r="${i % 3 ? 3 : 5.5}" transform="rotate(${i * 30})"/>`).join("");
+// Eine ganze Umdrehung ist eine Stunde, wie beim Minutenzeiger.
+let winkel = null;
+const winkelVon = (e) => {
+  const r = $("rad").getBoundingClientRect();
+  return Math.atan2(e.clientY - r.top - r.height / 2, e.clientX - r.left - r.width / 2);
+};
+$("rad").addEventListener("pointerdown", (e) => {
+  if (!wahl || !e.isPrimary) return;
+  $("rad").setPointerCapture(e.pointerId);
+  winkel = winkelVon(e);
+});
+$("rad").addEventListener("pointermove", (e) => {
+  if (winkel === null || !wahl || !e.isPrimary) return;
+  const neu = winkelVon(e);
+  let um = neu - winkel;
+  if (um > Math.PI) um -= 2 * Math.PI; else if (um < -Math.PI) um += 2 * Math.PI;
+  winkel = neu;
+  dreheUm((um / (2 * Math.PI)) * 3600);
+});
+for (const art of ["pointerup", "pointercancel"]) $("rad").addEventListener(art, (e) => {
+  if (!e.isPrimary) return;
+  winkel = null;
+  if (wahl) { wahl.wert = eingestellt(); radZeigen(); } // einrasten
+});
+$("rad").addEventListener("keydown", (e) => {
+  const um = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key];
+  if (!um || !wahl) return;
+  e.preventDefault();
+  dreheUm(um * SCHRITT);
+});
+
+/** Zweiter Tipp: Der Abend beginnt mit dem eingestellten Ende. */
+function starten() {
+  if (!wahl) return;
+  tonBereit();
+  const { art, basis } = wahl, begonnen = weiter(jetzt());
+  if (art === "echt" && !begonnen) { // das Rad kann lange offen gewesen sein
+    const erlaubt = startErlaubt(basis, jetzt());
+    if (erlaubt !== "ja") { startseite(); nichtJetzt(erlaubt); return; }
+  }
+  const ende = eingestellt();
+  if (art === "kurz") simuliere(basis.start, Math.max(1, (ende - basis.start) / 120));
   const t = jetzt();
-  let begonnen = offenerLauf(t);
-  if (begonnen && zustand(planFuer(begonnen, basis), t).vorbei) begonnen = null;
-  const erlaubt = startErlaubt(basis, t);
-  if (begonnen === null && erlaubt !== "ja") { nichtJetzt(erlaubt); return; }
-  merkeLauf(begonnen ?? { start: t, vorgezogen: [] });
+  wahl = null; winkel = null;
+  if (!simulation) try { localStorage.setItem(SPEICHER_ENDE, ende); } catch { /* privater Modus */ }
+  merkeLauf({ ...(begonnen ?? { start: t, vorgezogen: [] }), ende });
   laufTag = heute();
   plan = planFuer(lauf, basis);
   mitAufnahmen = sprechtexte(plan).every((text) => aufnahmen.has(text));
@@ -361,7 +466,8 @@ function starten(basis = grundplan) {
   takt = setInterval(tick, 250);
   bleibWach();
   tick();
-  // Die Gerätestimme muss auf dem iPhone direkt im Tipp auf „Start“ loslegen, sonst bleibt sie später stumm.
+  if (!takt) return; // das eingestellte Ende war schon vorbei
+  // Die Gerätestimme muss auf dem iPhone direkt im Tipp auf „Los!“ loslegen, sonst bleibt sie später stumm.
   sprich(plan.gruss);
   blase(plan.gruss, true);
 }
@@ -370,10 +476,10 @@ function starten(basis = grundplan) {
 for (const art of ["touchend", "click"]) document.addEventListener(art, () => { if (takt) tonBereit(); });
 
 function nichtJetzt(grund) {
-  const { von, bis } = grundplan.fenster;
+  const { fenster: { von, vorlauf }, spaetestens } = grundplan;
   $("blase").replaceChildren(grund === "zuFrueh"
     ? `Unser Abend beginnt erst um ${formatZeit(von)} Uhr. Dann kannst du starten.`
-    : `Starten kannst du abends von ${formatZeit(von)} bis ${formatZeit(bis)} Uhr.`);
+    : `Starten kannst du abends von ${formatZeit(von)} bis ${formatZeit(spaetestens - vorlauf)} Uhr.`);
   const knopf = (text, onclick) => {
     const b = document.createElement("button");
     b.type = "button"; b.className = "simulation"; b.textContent = text; b.onclick = onclick;
@@ -383,16 +489,13 @@ function nichtJetzt(grund) {
   knopf("Simulation (Echtzeit)", simuliereEchtzeit);
 }
 
-/** Der ganze Abend im Zeitraffer, mit den Uhrzeiten aus der Konfiguration. */
-function simuliereKurz() {
-  simuliere(grundplan.start, Math.max(1, (grundplan.ende - grundplan.start) / 120));
-  starten();
-}
+/** Der ganze Abend im Zeitraffer, ab dem Beginn der ersten Phase. */
+function simuliereKurz() { waehleEnde("kurz"); }
 /** Der ganze Abend in voller Länge: Die Uhr geht richtig, dafür beginnt die erste Phase in dieser Minute. */
 function simuliereEchtzeit() {
   const t = jetzt();
   simuliere(t, 1);
-  starten(verschiebe(grundplan, Math.floor(t / 60) * 60));
+  waehleEnde("echtzeit", verschiebe(grundplan, Math.floor(t / 60) * 60));
 }
 
 /** Gute Nacht: wenn die Zeit um ist oder schon vorher mit „Fertig!“. */
@@ -421,8 +524,9 @@ function startseite() {
   anhalten();
   schweig();
   simulation = null;
+  wahl = null; winkel = null;
   testUhr();
-  plan = grundplan;
+  plan = mitEnde(grundplan, letztesEnde());
   pfadBauen();
   $("fertig").hidden = true;
   document.body.classList.remove("ueberzogen");
@@ -439,11 +543,12 @@ function testUhr() {
   if (params.has("jetzt")) simuliere(parseZeit(params.get("jetzt")), Number(params.get("tempo")) || 1);
 }
 
-$("start").onclick = () => starten();
+$("start").onclick = () => waehleEnde();
+$("los").onclick = starten;
 $("stopp").onclick = startseite;
 $("fertig").onclick = () => abschluss();
 $("fuchs").onclick = () => { hopp(); klang([880, 1175, 988], 0.12); };
-setInterval(() => { if (!takt && gezeigt === "start") $("uhr").textContent = `${formatZeit(jetzt())} Uhr`; }, 1000);
+setInterval(() => { if (!takt && (gezeigt === "start" || gezeigt === "wahl")) $("uhr").textContent = `${formatZeit(jetzt())} Uhr`; }, 1000);
 
 try {
   const antwort = await fetch("config.json");

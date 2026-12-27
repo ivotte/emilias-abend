@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { erstellePlan, faelligeAnsagen, formatDauer, formatZeit, parseZeit, planAb, sprechtexte, startErlaubt, verschiebe, zieheVor, zustand } from "../routine.js";
+import { erstellePlan, faelligeAnsagen, formatDauer, formatZeit, fruehestesEnde, mitEnde, parseZeit, planAb, sprechtexte, startErlaubt, verschiebe, zieheVor, zustand } from "../routine.js";
 
 const config = JSON.parse(readFileSync(new URL("../config.json", import.meta.url)));
 const beispiel = {
@@ -142,4 +142,27 @@ test("die Texte des Abends", () => {
     "Noch 5 Minuten bis zur Vorlesezeit.", "Beeil dich, Emilia! Jetzt wäre schon Vorlesezeit!", "Jetzt ist Vorlesezeit!",
     "Super, Emilia! Jetzt ist noch viel Zeit zum Vorlesen!", "Schlaf gut, Emilia!",
   ]);
+});
+
+test("Drehrad: anderes Ende verschiebt alles außer dem Beginn der Freizeit", () => {
+  const zeiten = (p) => [...p.phasen.map((x) => x.start), p.ende].map(formatZeit);
+  assert.deepEqual(zeiten(mitEnde(abend, z("21:15"))), ["19:00", "20:40", "21:00", "21:15"]);
+  assert.deepEqual(zeiten(mitEnde(abend, z("19:40"))), ["19:00", "19:05", "19:25", "19:40"]);
+  assert.deepEqual(ansagenVon(mitEnde(abend, z("21:15")), "19:00", "21:30"), [["20:35", "bald", 1], ["20:40", "jetzt", 1], ["20:55", "bald", 2], ["21:00", "zuSpaet", 1]]);
+  assert.deepEqual(mitEnde(abend, abend.ende), abend);
+});
+
+test("Drehrad: frühestes Ende und spätester Start", () => {
+  assert.equal(formatZeit(fruehestesEnde(abend, z("19:00"))), "19:40");
+  assert.equal(formatZeit(fruehestesEnde(abend, z("20:25:30"))), "20:35");
+  assert.equal(formatZeit(fruehestesEnde(abend, z("20:26"))), "20:40");
+  assert.equal(startErlaubt(abend, z("22:20:59")), "ja");
+  assert.equal(formatZeit(fruehestesEnde(abend, z("22:20:59"))), "22:30");
+  assert.equal(startErlaubt(abend, z("22:21")), "zuSpaet");
+});
+
+test("Ende nach erledigten Aufgaben verlängert: es bleibt bei der Vorlesezeit", () => {
+  const p = zieheVor(mitEnde(abend, z("22:00")), 1, z("20:10"));
+  assert.equal(zustand(p, z("20:15")).index, 2);
+  assert.deepEqual(ansagenVon(p, "20:10", "22:00"), []);
 });

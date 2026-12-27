@@ -71,7 +71,13 @@ export function erstellePlan(config) {
     throw new Error("„startfenster“: „von“ muss vor „bis“ liegen und „bis“ vor „ende.zeit“.");
   }
 
+  const spaetestens = config.ende.spaetestens ? parseZeit(config.ende.spaetestens) : ende;
+  if (spaetestens < ende) throw new Error("„ende.spaetestens“ darf nicht vor „ende.zeit“ liegen.");
+  // So lange vor dem Ende darf man höchstens noch starten, auch wenn das Ende verstellt wird.
+  fenster.vorlauf = ende - fenster.bis;
+
   return {
+    spaetestens,
     name, gruss: fuelle(config.gruss ?? (name ? "Guten Morgen, {name}!" : "Guten Morgen!"), werte), phasen, start: phasen[0].start, ende, ansagen, fenster,
     schluss: {
       ...config.ende,
@@ -86,10 +92,32 @@ export function sprechtexte(plan) {
   return [...new Set([plan.gruss, ...plan.ansagen.map((a) => a.text), ...plan.phasen.flatMap((p) => p.lob ?? []), plan.schluss.lob])];
 }
 
-/** Darf man jetzt starten? "zuFrueh" | "ja" | "zuSpaet" (die Minute von „bis“ zählt noch mit) */
+/** Darf man jetzt starten? "zuFrueh" | "ja" | "zuSpaet" (die letzte Minute zählt noch mit) */
 export function startErlaubt(plan, jetzt) {
   if (jetzt < plan.fenster.von) return "zuFrueh";
-  return jetzt < plan.fenster.bis + 60 ? "ja" : "zuSpaet";
+  return jetzt < plan.spaetestens - plan.fenster.vorlauf + 60 ? "ja" : "zuSpaet";
+}
+
+export const SCHRITT = 300; // Das Ende lässt sich in 5-Minuten-Schritten einstellen.
+
+/** Das früheste wählbare Ende: Alle Phasen müssen hineinpassen, und beim Start muss noch etwas Zeit bleiben. */
+export function fruehestesEnde(plan, jetzt) {
+  const mindestens = Math.max(
+    Math.floor(jetzt / 60) * 60 + plan.fenster.vorlauf,
+    plan.phasen[0].start + (plan.ende - plan.phasen[0].ende) + SCHRITT,
+  );
+  return Math.min(plan.spaetestens, Math.ceil(mindestens / SCHRITT) * SCHRITT);
+}
+
+/** Anderes Ende: Die erste Phase wird länger oder kürzer, alle weiteren verschieben sich und bleiben gleich lang. */
+export function mitEnde(plan, ende) {
+  const um = ende - plan.ende;
+  return {
+    ...plan,
+    ende,
+    phasen: plan.phasen.map((p, i) => ({ ...p, start: i ? p.start + um : p.start, ende: p.ende + um })),
+    ansagen: plan.ansagen.map((a) => ({ ...a, zeit: a.zeit + um })), // gehören alle zu den verschobenen Zeiten
+  };
 }
 
 /**
@@ -113,7 +141,8 @@ export function verschiebe(plan, startZeit) {
     ...plan,
     start: plan.start + um,
     ende: plan.ende + um,
-    fenster: { von: plan.fenster.von + um, bis: plan.fenster.bis + um },
+    spaetestens: plan.spaetestens + um,
+    fenster: { ...plan.fenster, von: plan.fenster.von + um, bis: plan.fenster.bis + um },
     phasen: plan.phasen.map((p) => ({ ...p, start: p.start + um, ende: p.ende + um })),
     ansagen: plan.ansagen.map((a) => ({ ...a, zeit: a.zeit + um })),
   };
@@ -121,13 +150,13 @@ export function verschiebe(plan, startZeit) {
 
 /**
  * Phase „index“ ist fertig: Die nächste beginnt sofort und dauert dafür länger (oder kürzer, wenn es spät geworden ist).
- * Ihre eigenen Ansagen nach der Uhr entfallen, alle späteren bleiben.
+ * Alle Ansagen bis zu ihrem Beginn entfallen, die späteren bleiben.
  */
 export function zieheVor(plan, index, jetzt) {
   if (index + 1 >= plan.phasen.length) return plan;
   const phasen = plan.phasen.map((p, i) =>
-    i === index ? { ...p, ende: jetzt, wartet: false } : i === index + 1 ? { ...p, start: jetzt } : p);
-  return { ...plan, phasen, ansagen: plan.ansagen.filter((a) => a.phase !== index + 1 && !(a.phase === index && a.art === "zuSpaet")) };
+    i <= index ? { ...p, start: Math.min(p.start, jetzt), ende: i < index ? Math.min(p.ende, jetzt) : jetzt, wartet: false } : i === index + 1 ? { ...p, start: jetzt } : p);
+  return { ...plan, phasen, ansagen: plan.ansagen.filter((a) => a.phase > index + 1 || (a.phase === index + 1 && a.art === "zuSpaet")) };
 }
 
 /**

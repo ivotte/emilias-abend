@@ -35,8 +35,13 @@
     <svg id="mond" viewBox="-160 -160 320 320" role="img" aria-labelledby="mondtext">
       <title id="mondtext"></title>
       <g id="sterne"></g>
+      <g class="rad"><circle class="spur" r="131"/><g id="marken"></g></g>
       <circle class="scheibe" r="98"/>
       <g class="krater"><circle cx="-58" cy="-42" r="15"/><circle cx="62" cy="-50" r="10"/><circle cx="70" cy="30" r="14"/><circle cx="-66" cy="36" r="9"/><circle cx="-28" cy="76" r="11"/></g>
+    </svg>
+    <svg id="rad" viewBox="-160 -160 320 320" role="slider" tabindex="0" aria-label="Schlafenszeit">
+      <circle r="160" fill="transparent"/>
+      <g id="griff"><circle cy="-131" r="27"/><use href="#stern" x="-17" y="-148.500" width="34" height="34"/></g>
     </svg>
     <div class="zahl" aria-hidden="true"><small id="vor">noch</small><b id="zahl"></b><small id="einheit"></small></div>
     <button id="start" type="button">Start</button>
@@ -107,6 +112,7 @@
     <div class="neben">
       <p id="blase"></p>
       <ul id="schritte"></ul>
+      <button id="los" type="button">Los!</button>
       <button id="fertig" type="button" hidden>Fertig!</button>
     </div>
   </section>
